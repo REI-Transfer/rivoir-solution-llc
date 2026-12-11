@@ -14,6 +14,9 @@ const bebasNeue = Bebas_Neue({ subsets: ["latin"], weight: "400", variable: "--f
 export const metadata: Metadata = {
   title: config.metaTitle,
   description: config.metaDescription,
+  // Ad landing page: keep it out of Google so it doesn't compete with the client's main site.
+  // Meta ads, pixel and form are unaffected. Don't add a robots.txt Disallow: Google must crawl to see noindex.
+  robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
 }
 
 export default function RootLayout({
