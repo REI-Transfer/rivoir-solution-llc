@@ -192,5 +192,12 @@
     "scope": "public",
     "default": "[]",
     "description": "Client-side copy of SERVICE_AREAS for address autocomplete location bias and validation. JSON array of circles: [{centerLat, centerLng, radiusMiles}]."
+  },
+  {
+    "name": "NEXT_PUBLIC_LIVE_CONNECT_URL",
+    "type": "string",
+    "required": false,
+    "scope": "public",
+    "description": "Optional https URL of the client's live-connect page (e.g. talk.<domain>). When set, the hero form card shows a secondary 'Connect with <owner> live' link that fires the Meta custom event LiveConnectClick. Build-time: redeploy after changing."
   }
 ]

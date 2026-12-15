@@ -1,11 +1,48 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, PhoneCall } from "lucide-react";
 import { SurveyCard } from "@/components/v2/survey-card";
 import { AddressAutocomplete, type AddressDetails } from "@/components/v2/address-autocomplete";
 import { isWithinServiceArea } from "@/lib/service-area-v2";
 import { marketPhrase, type Brand } from "@/lib/brand";
+
+/** Live-connect page where a seller can jump straight into a call with Jamie (Audrey, 2026-12).
+ *  Build-time env: empty or unset = the link is not shown. */
+const LIVE_CONNECT_URL = (process.env.NEXT_PUBLIC_LIVE_CONNECT_URL ?? "").trim();
+
+/** Secondary option under the form. The form stays the main CTA. Each click fires its own
+ *  Meta custom event (not a conversion) so the ads team can count how many sellers use it.
+ *  Opens in a new tab so the landing stays open and the event has time to send. */
+function LiveConnectLink({ brand }: { brand: Brand }) {
+  if (!/^https:\/\//i.test(LIVE_CONNECT_URL)) return null;
+  const firstName = brand.ownerName.trim().split(/\s+/)[0] || "us";
+  const onClick = () => {
+    const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
+    if (typeof fbq !== "function") return;
+    fbq("trackCustom", "LiveConnectClick", { content_name: "Rivoir Live Connect", placement: "hero_form" });
+  };
+  return (
+    <div className="mt-1 flex flex-col items-center gap-2">
+      <div className="flex w-full items-center gap-3 text-xs uppercase tracking-wider text-[#94A3B8]">
+        <span className="h-px flex-1 bg-[#E2E8F0]" />
+        or
+        <span className="h-px flex-1 bg-[#E2E8F0]" />
+      </div>
+      <a
+        href={LIVE_CONNECT_URL}
+        target="_blank"
+        rel="noopener"
+        onClick={onClick}
+        className="text-center text-base font-semibold leading-snug text-[color:var(--rv-navy)] underline-offset-4 hover:underline"
+      >
+        <PhoneCall className="mr-2 inline h-4 w-4 align-[-2px]" />
+        Rather talk now? Connect with {firstName}&nbsp;live
+        <ArrowRight className="ml-1.5 inline h-4 w-4 align-[-2px]" />
+      </a>
+    </div>
+  );
+}
 
 /** Name + California DRE licence line. Legally required near Jamie's photo on every
  *  layout (PR #16), so it is rendered wherever his photo is, desktop and phone. */
@@ -144,6 +181,7 @@ export function Hero({ brand }: { brand: Brand }) {
                   <p className="text-center text-sm text-[#5A6B7D]">
                     Takes less than 2 minutes. No obligation.
                   </p>
+                  <LiveConnectLink brand={brand} />
                 </div>
               </div>
             ) : (
