@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { calculateLeadScore, leadQuality } from "@/lib/lead-score"
 import { lookupProperty, withPriority, applyConditionRule, legacyAnswers, recordUsable, questionsToAsk, parseUsAddress, type LookupInput, type LookupResult } from "@/lib/dealmachine"
 import { sellerAnswerRule } from "@/lib/form-rules"
+import { consentFor, sealConsent } from "@/lib/consent-server"
+import config from "@/lib/config"
 
 /**
  * app/api/submit-v2/route.ts — submit endpoint for the /v2 two-step landing.
@@ -141,6 +143,16 @@ export async function POST(request: Request) {
     const recordCheck = data.record_check === true
     delete payload.record_check
     delete payload.record_mode
+
+    // Proof of the agreement (lib/consent-server.ts): stamped here, never taken from the browser.
+    // Two-step: made on the early post (contact screen) and carried, sealed, to the complete or
+    // disqualified post, so whichever row the tracker keeps has it.
+    delete payload.consent
+    delete payload.consent_token
+    const consent = consentFor(request, ip, config.companyName, data, stage || "complete")
+    if (consent) payload.consent = consent
+    const consentToken = consent && stage === "early" ? sealConsent(consent, data.phone) : undefined
+
     let dm: LookupResult | null = null
     let excellentOut = false
     if (recordCheck && (stage === "early" || stage === "complete")) {
@@ -301,7 +313,7 @@ export async function POST(request: Request) {
       }
     } catch {}
 
-    return NextResponse.json({ success: true, ...dmResponse })
+    return NextResponse.json({ success: true, ...dmResponse, ...(consentToken ? { consent_token: consentToken } : {}) })
   } catch {
     return NextResponse.json({ success: false }, { status: 500 })
   }

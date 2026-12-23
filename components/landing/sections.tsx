@@ -260,7 +260,7 @@ export function SiteFooter({ brand }: { brand: Brand }) {
             <li><a href="#hero" className="text-white/80 hover:text-white">Get Cash Offer</a></li>
             <li><a href="#faq" className="text-white/80 hover:text-white">FAQ</a></li>
             <li><a href="/privacy" className="text-white/80 hover:text-white">Privacy Policy</a></li>
-            <li><a href="/terms" className="text-white/80 hover:text-white">Terms of Service</a></li>
+            <li><a href="/terms" className="text-white/80 hover:text-white">Terms &amp; Conditions</a></li>
           </ul>
         </div>
       </div>
