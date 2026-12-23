@@ -10,6 +10,8 @@ import { isWithinServiceArea } from "@/lib/service-area-v2"
 import { trackStep } from "@/lib/funnel"
 import { marketPhrase, type Brand } from "@/lib/brand"
 import { RecordSurveyCard } from "@/components/v2/record-survey-card"
+import { AgreementLine } from "@/components/agreement-line"
+import { SUBMIT_LABEL } from "@/lib/consent"
 
 interface SurveyData {
   address: string
@@ -252,6 +254,8 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
   // Standard two-step lead contract (lead_stage early / complete / disqualified). The
   // early post's event id rides along on the later posts as stage1_event_id.
   const stage1EventIdRef = useRef<string>("")
+  // Sealed proof of the agreement given on the contact screen (kept across a refresh).
+  const consentTokenRef = useRef<string | undefined>(undefined)
 
   // Two-step form (always on for this page). Phase 1 = address + name/phone/email, NO
   // disqualifiers, posts source:"basic-capture" immediately (no pixel). Phase 2 = the
@@ -278,13 +282,14 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
     try {
       const saved = localStorage.getItem(TWO_STEP_KEY)
       if (saved) {
-        let d: { basicPosted?: boolean; ts?: number; stage1EventId?: string; fields?: Partial<SurveyData> } | null = null
+        let d: { basicPosted?: boolean; ts?: number; stage1EventId?: string; consentToken?: string; fields?: Partial<SurveyData> } | null = null
         try { d = JSON.parse(saved) } catch { d = null }
         const ts = d && typeof d.ts === "number" ? d.ts : 0
         const fresh = !!(d && d.basicPosted && ts > 0 && Date.now() - ts < TWO_STEP_TTL_MS)
         if (fresh) {
           if (d!.fields) setSurveyData((prev) => ({ ...prev, ...d!.fields }))
           if (typeof d!.stage1EventId === "string") stage1EventIdRef.current = d!.stage1EventId
+          if (typeof d!.consentToken === "string") consentTokenRef.current = d!.consentToken
           setPhase(2); setAddressVerified(true); setStep(2)
         } else {
           // Stale (>24h), malformed, or timestamp-less — discard and begin at phase 1.
@@ -359,6 +364,8 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
         meta_value: qualified ? score * 25 : 0,
         lead_stage: 'complete',
         stage1_event_id: stage1EventIdRef.current,
+        tcpa_consent: true,
+        consent_token: consentTokenRef.current,
       }
       // POST first, then fire the pixel only on a confirmed success (pixel-after-POST):
       // avoids phantom Meta leads when the submit fails or is rejected server-side.
@@ -458,18 +465,22 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
         meta_event_id: earlyEventId,
         meta_event_name: 'LeadEarly',
         meta_value: 0,
+        tcpa_consent: true,
       }
-      await fetch('/api/submit-v2', {
+      const res = await fetch('/api/submit-v2', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
+      // Sealed proof of the agreement, sent back with the finished lead (lib/consent-server.ts).
+      const json = (await res.json().catch(() => null)) as { consent_token?: string } | null
+      if (typeof json?.consent_token === 'string') consentTokenRef.current = json.consent_token
       trackStep(103, 'RivoirV2_Phase1_Submitted')
     } catch (e) {
       console.error('Basic capture error:', e)
     }
     try {
-      localStorage.setItem(TWO_STEP_KEY, JSON.stringify({ basicPosted: true, ts: Date.now(), stage1EventId: earlyEventId, fields: {
+      localStorage.setItem(TWO_STEP_KEY, JSON.stringify({ basicPosted: true, ts: Date.now(), stage1EventId: earlyEventId, consentToken: consentTokenRef.current, fields: {
         address: surveyData.address, city, state, zip,
         firstName: surveyData.firstName, lastName: surveyData.lastName, email: surveyData.email, phone: surveyData.phone,
       }}))
@@ -550,6 +561,8 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
           qualified: false,
           disqualify_reason: reason,
           stage1_event_id: stage1EventIdRef.current,
+          tcpa_consent: true,
+          consent_token: consentTokenRef.current,
         }),
       }).catch(() => undefined)
     } catch {
@@ -972,13 +985,14 @@ function CurrentSurveyCard({ initialAddress, brand }: SurveyCardProps) {
               </span>
             ) : (
               <>
-                {((twoStep && phase === 2 && step === 7) || (!twoStep && step === totalSteps)) ? "Get My Cash Offer" : "Continue"}
-                {!((twoStep && phase === 2 && step === 7) || (!twoStep && step === totalSteps)) && <ArrowRight className="ml-2 h-5 w-5" />}
+                {((twoStep && phase === 2 && step === 7) || step === totalSteps) ? SUBMIT_LABEL : "Continue"}
+                {!((twoStep && phase === 2 && step === 7) || step === totalSteps) && <ArrowRight className="ml-2 h-5 w-5" />}
               </>
             )}
           </Button>
         </div>
         )}
+        {step === totalSteps && <AgreementLine companyName={brand.companyName} />}
       </div>
     </div>
   )

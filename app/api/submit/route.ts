@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import config from "@/lib/config"
+import { consentFor, sealConsent } from "@/lib/consent-server"
 
 // Simple in-memory rate limiter (resets on deploy/restart)
 const submissionLog = new Map<string, { count: number; firstSubmit: number }>()
@@ -72,6 +74,15 @@ export async function POST(request: Request) {
     // Add server IP to payload
     const payload = { ...data, server_ip: ip }
 
+    // Proof of the agreement (lib/consent-server.ts): stamped here, never taken from the browser.
+    // Two-step: made on the early post (contact screen) and carried, sealed, to the complete or
+    // disqualified post, so whichever row the tracker keeps has it.
+    delete payload.consent
+    delete payload.consent_token
+    const consent = consentFor(request, ip, config.companyName, data, String(data.lead_stage || "complete"))
+    if (consent) payload.consent = consent
+    const consentToken = consent && data.lead_stage === "early" ? sealConsent(consent, data.phone) : undefined
+
     const webhookUrl = process.env.WEBHOOK_URL
     if (webhookUrl) {
       await fetch(webhookUrl, {
@@ -142,7 +153,7 @@ export async function POST(request: Request) {
       }
     } catch {}
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, ...(consentToken ? { consent_token: consentToken } : {}) })
   } catch {
     return NextResponse.json({ success: false }, { status: 500 })
   }
